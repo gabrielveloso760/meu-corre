@@ -113,6 +113,12 @@
           </div>
         </div>
 
+        <div class="mb-4">
+          <label class="lbl" for="fDinIfood">Dinheiro que ficou com você no iFood (R$)</label>
+          <input id="fDinIfood" class="inp" type="text" inputmode="decimal" placeholder="opcional">
+          <p class="text-xs text-slate-500 mt-1 mb-0 leading-relaxed">Corridas do iFood pagas em dinheiro. O valor já faz parte dos ganhos do iFood acima e é <b>descontado do repasse</b>.</p>
+        </div>
+
         <div class="grid grid-cols-2 gap-3 mb-3">
           <div>
             <label class="lbl" for="fAbast">Abastecimento (R$)</label>
@@ -264,6 +270,7 @@ function sanitize(e){
     ganhos: g,
     abastecimento: n(e.abastecimento) ?? 0,
     taxaMoto: n(e.taxaMoto) ?? 0,
+    dinheiroIfood: n(e.dinheiroIfood) ?? 0,
     kmInicial: n(e.kmInicial),
     kmFinal: n(e.kmFinal),
     criadoEm: Number(e.criadoEm) || Date.now()
@@ -299,14 +306,14 @@ function rotuloPeriodo(f){
   return 'Todo o período';
 }
 function calc(list){
-  let bruto = 0, comb = 0, taxa = 0, km = 0; const dias = new Set();
+  let bruto = 0, comb = 0, taxa = 0, din = 0, km = 0; const dias = new Set();
   for (const e of list){
     const t = totalGanhos(e);
-    bruto += t; comb += e.abastecimento || 0; taxa += e.taxaMoto || 0; km += kmRodado(e);
+    bruto += t; comb += e.abastecimento || 0; taxa += e.taxaMoto || 0; din += e.dinheiroIfood || 0; km += kmRodado(e);
     if (t > 0) dias.add(e.date);
   }
   const liq = bruto - comb - taxa;
-  return { bruto, comb, taxa, liq, km, dias: dias.size, brutoKm: km > 0 ? bruto/km : null, liqKm: km > 0 ? liq/km : null };
+  return { bruto, comb, taxa, din, liq, km, dias: dias.size, brutoKm: km > 0 ? bruto/km : null, liqKm: km > 0 ? liq/km : null };
 }
 
 /* ================= UI helpers ================= */
@@ -359,6 +366,7 @@ function renderResumo(){
       ${kpi('Faturamento bruto', fBRL(c.bruto), `${c.dias} ${c.dias === 1 ? 'dia' : 'dias'} com ganhos`)}
       ${kpi('Combustível', fBRL(c.comb))}
       ${kpi('Taxa corrida de moto', fBRL(c.taxa), 'descontada do lucro')}
+      ${kpi('iFood em dinheiro', fBRL(c.din), 'já está com você · sai do repasse')}
       ${kpi('KM rodado', c.km > 0 ? fKm(c.km) : '—', 'turnos encerrados')}
       ${kpi('Média por dia', c.dias > 0 ? fBRL(c.bruto / c.dias) : '—', 'bruto')}
       ${kpi('Bruto por KM', c.brutoKm != null ? `${fBRL(c.brutoKm)}/km` : '—')}
@@ -382,26 +390,29 @@ function renderResumo(){
 function semanasIfood(){
   const mapa = new Map();
   for (const e of entries){
-    const v = e.ganhos['iFood'] || 0;
-    if (v <= 0) continue;
+    const v = e.ganhos['iFood'] || 0, din = e.dinheiroIfood || 0;
+    if (v <= 0 && din <= 0) continue;
     const ws = toISO(weekStart(parseISO(e.date)));
-    const w = mapa.get(ws) || { total: 0, dias: {} };
-    w.total += v; w.dias[e.date] = (w.dias[e.date] || 0) + v;
+    const w = mapa.get(ws) || { total: 0, din: 0, dias: {} };
+    w.total += v; w.din += din;
+    const dd = w.dias[e.date] || { valor: 0, din: 0 };
+    dd.valor += v; dd.din += din; w.dias[e.date] = dd;
     mapa.set(ws, w);
   }
   const cur = toISO(weekStart(new Date()));
-  if (!mapa.has(cur)) mapa.set(cur, { total: 0, dias: {} });
+  if (!mapa.has(cur)) mapa.set(cur, { total: 0, din: 0, dias: {} });
   return [...mapa.entries()]
     .sort((x,y) => y[0].localeCompare(x[0]))
     .map(([ws, w]) => {
       const start = parseISO(ws), end = addDays(start, 6), pay = addDays(start, 9);
-      const dias = Object.keys(w.dias).sort().map(k => ({ iso: k, valor: w.dias[k] }));
-      return { ws, total: w.total, dias, start, end, pay, endISO: toISO(end), payISO: toISO(pay), paga: !!repasses[ws] };
+      const dias = Object.keys(w.dias).sort().map(k => ({ iso: k, valor: w.dias[k].valor, din: w.dias[k].din }));
+      return { ws, total: w.total, din: w.din, receber: w.total - w.din, dias, start, end, pay,
+               endISO: toISO(end), payISO: toISO(pay), paga: !!repasses[ws] };
     });
 }
 function renderIfood(){
   const semanas = semanasIfood(), hoje = todayISO();
-  const pendente = semanas.filter(s => !s.paga).reduce((x,s) => x + s.total, 0);
+  const pendente = semanas.filter(s => !s.paga).reduce((x,s) => x + s.receber, 0);
   const cards = semanas.map(s => {
     const atual = hoje >= s.ws && hoje <= s.endISO;
     const fechada = hoje > s.endISO;
@@ -413,20 +424,25 @@ function renderIfood(){
     const quando = s.payISO === hoje ? 'hoje' : fDMY(s.pay);
     const diasHtml = s.dias.length ? `<div style="margin-top:10px;border-top:1px solid #1d2733;padding-top:8px">${s.dias.map(x => {
       const dd = parseISO(x.iso);
-      return `<div style="display:flex;justify-content:space-between;font-size:13px;color:#94a3b8;padding:3px 0"><span>${DIAS[dd.getDay()]}, ${fDM(dd)}</span><span style="font-variant-numeric:tabular-nums;color:#cbd5e1">${fBRL(x.valor)}</span></div>`;
+      return `<div style="display:flex;justify-content:space-between;font-size:13px;color:#94a3b8;padding:3px 0"><span>${DIAS[dd.getDay()]}, ${fDM(dd)}${x.din > 0 ? ` · dinheiro ${fBRL(x.din)}` : ''}</span><span style="font-variant-numeric:tabular-nums;color:#cbd5e1">${fBRL(x.valor)}</span></div>`;
     }).join('')}</div>` : '';
     const botao = !fechada ? '' : (s.paga
       ? `<button class="btn btn-ghost btn-sm mt-3" data-a="pagar" data-v="${s.ws}">Desfazer “recebido”</button>`
       : `<button class="btn btn-primary btn-sm mt-3" data-a="pagar" data-v="${s.ws}">Marcar como recebido</button>`);
+    const linhas = s.din > 0 ? `
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-top:8px"><span style="color:#94a3b8">Ganhos do iFood</span><span style="font-variant-numeric:tabular-nums">${fBRL(s.total)}</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-top:2px"><span style="color:#fb923c">Dinheiro que ficou com você</span><span style="color:#fb923c;font-variant-numeric:tabular-nums">− ${fBRL(s.din)}</span></div>
+      ${s.receber < 0 ? '<p style="margin:6px 0 0;font-size:11px;color:#fb7185">O dinheiro em mãos passou dos ganhos desta semana.</p>' : ''}` : '';
     return `<div class="card mb-3" style="${atual ? 'border-color:#ea1d2c66' : ''}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
         <div>
           <p style="margin:0;font-size:13px;color:#94a3b8;font-weight:600">${atual ? 'Semana atual' : 'Semana'} · seg ${fDM(s.start)} – dom ${fDM(s.end)}</p>
-          <p style="margin:4px 0 0;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums">${fBRL(s.total)}</p>
+          <p style="margin:4px 0 0;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;color:${s.receber < 0 ? '#fb7185' : '#f1f5f9'}">${fBRL(s.receber)}</p>
+          <p style="margin:0;font-size:11px;color:#64748b">a receber do iFood</p>
         </div>
         <span class="tag" style="background:${chip[1]}22;color:${chip[1]};text-align:right">${chip[0]}</span>
-      </div>
-      <p style="margin:8px 0 0;font-size:13px;color:#cbd5e1">Pagamento: <b>quarta, ${quando}</b></p>
+      </div>${linhas}
+      <p style="margin:10px 0 0;font-size:13px;color:#cbd5e1">Pagamento: <b>quarta, ${quando}</b></p>
       ${diasHtml}
       ${botao}
     </div>`;
@@ -435,7 +451,7 @@ function renderIfood(){
     <div class="card mb-4" style="background:linear-gradient(135deg,#2a1217,#111821);border-color:#ea1d2c44">
       <p class="lbl-s" style="color:#fb7185">PREVISÃO DE REPASSE iFOOD</p>
       <p style="margin:0;font-size:32px;font-weight:800;font-variant-numeric:tabular-nums">${fBRL(pendente)}</p>
-      <p style="margin:6px 0 0;font-size:12px;color:#d6b4ba;line-height:1.5">A receber (semanas ainda não marcadas como recebidas). O ciclo fecha de segunda a domingo e o pagamento cai na quarta-feira da semana seguinte.</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#d6b4ba;line-height:1.5">A receber (semanas ainda não marcadas como recebidas), já descontado o dinheiro que ficou com você. O ciclo fecha de segunda a domingo e o pagamento cai na quarta-feira da semana seguinte.</p>
     </div>${cards}`;
 }
 
@@ -463,6 +479,7 @@ function renderHistorico(){
       : (e.kmInicial != null ? `<span style="color:#94a3b8">${nf1.format(e.kmInicial)} → ${nf1.format(e.kmFinal)} · <b style="color:#cbd5e1">${fKm(km)}</b></span>` : '<span style="color:#64748b">sem KM</span>');
     const porPlataforma = Object.keys(PLATS).filter(k => e.ganhos[k] > 0).map(k =>
       `<span class="tag" style="background:${PLATS[k].bg};color:${PLATS[k].cor};margin:0 6px 6px 0">${k} ${fBRL(e.ganhos[k])}</span>`).join('');
+    const dinTag = e.dinheiroIfood > 0 ? `<span class="tag" style="background:#ffffff14;color:#cbd5e1;margin:0 6px 6px 0">iFood em dinheiro ${fBRL(e.dinheiroIfood)}</span>` : '';
     const custos = [
       e.abastecimento > 0 ? `⛽ ${fBRL(e.abastecimento)}` : '',
       e.taxaMoto > 0 ? `Taxa moto ${fBRL(e.taxaMoto)}` : ''
@@ -478,7 +495,7 @@ function renderHistorico(){
           ${custos ? `<p style="margin:2px 0 0;font-size:12px;color:#fb923c">${custos}</p>` : ''}
         </div>
       </div>
-      ${porPlataforma ? `<div style="margin-top:10px">${porPlataforma}</div>` : ''}
+      ${(porPlataforma || dinTag) ? `<div style="margin-top:10px">${porPlataforma}${dinTag}</div>` : ''}
       <div class="grid grid-cols-2 gap-2 mt-3">
         <button class="btn btn-ghost btn-sm" data-a="editar" data-v="${e.id}">Editar</button>
         <button class="btn btn-danger btn-sm" data-a="excluir" data-v="${e.id}">Excluir</button>
@@ -529,7 +546,7 @@ function atualizarTotalDia(){
 function resetForm(){
   editingId = null;
   $('#fData').value = todayISO();
-  ['#fGIfood','#fG99','#fGMoto','#fAbast','#fTaxa','#fKmI','#fKmF'].forEach(s => { $(s).value = ''; });
+  ['#fGIfood','#fG99','#fGMoto','#fDinIfood','#fAbast','#fTaxa','#fKmI','#fKmF'].forEach(s => { $(s).value = ''; });
   $('#formTitulo').textContent = 'Novo lançamento';
   $('#btnSalvar').textContent = 'Salvar lançamento';
   $('#btnCancelar').classList.add('hidden');
@@ -546,6 +563,7 @@ function editar(id, focarKmFinal){
   $('#fGMoto').value  = e.ganhos['Corrida de Moto'] ? num2str(e.ganhos['Corrida de Moto']) : '';
   $('#fAbast').value  = e.abastecimento ? num2str(e.abastecimento) : '';
   $('#fTaxa').value   = e.taxaMoto ? num2str(e.taxaMoto) : '';
+  $('#fDinIfood').value = e.dinheiroIfood ? num2str(e.dinheiroIfood) : '';
   $('#fKmI').value = num2str(e.kmInicial);
   $('#fKmF').value = num2str(e.kmFinal);
   $('#formTitulo').textContent = focarKmFinal ? 'Encerrar turno' : 'Editar lançamento';
@@ -562,19 +580,19 @@ function salvar(){
   const date = $('#fData').value;
   if (!date) return erro('Informe a data.');
   const gI = parseNum($('#fGIfood').value), g9 = parseNum($('#fG99').value), gM = parseNum($('#fGMoto').value);
-  const abast = parseNum($('#fAbast').value), taxa = parseNum($('#fTaxa').value);
+  const abast = parseNum($('#fAbast').value), taxa = parseNum($('#fTaxa').value), din = parseNum($('#fDinIfood').value);
   const kmI = parseNum($('#fKmI').value), kmF = parseNum($('#fKmF').value);
-  if ([gI, g9, gM, abast, taxa, kmI, kmF].some(v => Number.isNaN(v))) return erro('Há um número inválido. Use só dígitos, vírgula ou ponto.');
+  if ([gI, g9, gM, abast, taxa, din, kmI, kmF].some(v => Number.isNaN(v))) return erro('Há um número inválido. Use só dígitos, vírgula ou ponto.');
   if (kmF != null && kmI == null) return erro('Informe o KM inicial para poder lançar o KM final.');
   if (kmI != null && kmF != null && kmF < kmI) return erro('O KM final não pode ser menor que o KM inicial.');
-  if ([gI, g9, gM, abast, taxa, kmI].every(v => v == null)) return erro('Preencha pelo menos um ganho, abastecimento, taxa ou o KM inicial.');
+  if ([gI, g9, gM, abast, taxa, din, kmI].every(v => v == null)) return erro('Preencha pelo menos um ganho, abastecimento, taxa ou o KM inicial.');
 
   const anterior = editingId ? entries.find(x => x.id === editingId) : null;
   const novo = {
     id: anterior ? anterior.id : uid(),
     date,
     ganhos: { 'iFood': gI ?? 0, '99 Food': g9 ?? 0, 'Corrida de Moto': gM ?? 0 },
-    abastecimento: abast ?? 0, taxaMoto: taxa ?? 0,
+    abastecimento: abast ?? 0, taxaMoto: taxa ?? 0, dinheiroIfood: din ?? 0,
     kmInicial: kmI, kmFinal: kmF,
     criadoEm: anterior ? anterior.criadoEm : Date.now()
   };

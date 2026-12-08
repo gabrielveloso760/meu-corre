@@ -1,7 +1,7 @@
 /* Service Worker — Meu Corre
    Estratégia: arquivos do app em cache (funciona offline); navegação com rede primeiro
    (assim, quando você atualizar o app no GitHub, a versão nova chega sozinha). */
-const VERSION = 'meu-corre-v3';
+const VERSION = 'meu-corre-v4';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const TAILWIND = 'https://cdn.tailwindcss.com';
 
