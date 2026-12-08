@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Meu Corre</title>
+<meta name="description" content="Controle de ganhos, combustível e KM para entregadores e motoristas de app.">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Meu Corre">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root{ color-scheme: dark; }
+  *{ -webkit-tap-highlight-color: transparent; }
+  html,body{ background:#0b0f14; margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:#e5e7eb; }
+  body{ overscroll-behavior-y: none; }
+  .no-scrollbar::-webkit-scrollbar{ display:none; } .no-scrollbar{ scrollbar-width:none; }
+
+  .card{ background:#111821; border:1px solid #1d2733; border-radius:18px; padding:16px; }
+  .lbl{ display:block; font-size:13px; font-weight:600; color:#94a3b8; margin-bottom:6px; }
+  .lbl-s{ font-size:12px; font-weight:600; color:#94a3b8; margin:0 0 4px; }
+  .kpi-v{ font-size:22px; font-weight:800; margin:0; letter-spacing:-.01em; font-variant-numeric: tabular-nums; }
+  .inp{ width:100%; box-sizing:border-box; background:#131a22; border:1px solid #243040; border-radius:14px; padding:12px 14px; min-height:54px; font-size:18px; color:#f1f5f9; outline:none; -webkit-appearance:none; appearance:none; font-family:inherit; }
+  .inp:focus{ border-color:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.18); }
+  input[type=date].inp{ text-align:left; }
+  .btn{ display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:56px; border-radius:16px; font-size:17px; font-weight:800; border:0; cursor:pointer; }
+  .btn-primary{ background:#22c55e; color:#04130a; }
+  .btn-primary:active{ background:#16a34a; }
+  .btn-ghost{ background:#131a22; color:#cbd5e1; border:1px solid #243040; }
+  .btn-danger{ background:rgba(244,63,94,.12); color:#fb7185; border:1px solid rgba(244,63,94,.3); }
+  .btn-sm{ min-height:44px; font-size:14px; border-radius:12px; }
+  .plat-btn{ min-height:56px; padding:8px 4px; font-size:15px; font-weight:800; line-height:1.15; border-radius:14px; background:#131a22; color:#cbd5e1; border:2px solid #243040; cursor:pointer; }
+  .plat-btn.on{ border-color:var(--c); background:var(--bg); color:#fff; }
+  .chip{ flex:none; padding:10px 18px; border-radius:999px; font-size:14px; font-weight:700; background:#131a22; border:1px solid #243040; color:#cbd5e1; cursor:pointer; }
+  .chip.on{ background:#f1f5f9; color:#0b0f14; border-color:#f1f5f9; }
+  .tag{ display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; }
+  .nav-btn{ flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:9px 0 8px; font-size:11px; font-weight:700; color:#64748b; background:none; border:0; cursor:pointer; }
+  .nav-btn svg{ width:24px; height:24px; }
+  .nav-btn.on{ color:#22c55e; }
+  #toast{ position:fixed; left:50%; transform:translateX(-50%) translateY(20px); bottom:calc(88px + env(safe-area-inset-bottom)); background:#f1f5f9; color:#0b0f14; font-weight:700; font-size:14px; padding:12px 18px; border-radius:14px; opacity:0; pointer-events:none; transition:all .22s ease; z-index:60; max-width:90%; text-align:center; }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .bar-track{ height:8px; background:#1a2430; border-radius:6px; overflow:hidden; }
+  .bar-fill{ height:100%; border-radius:6px; }
+</style>
+</head>
+<body>
+<div class="max-w-md mx-auto min-h-screen flex flex-col">
+
+  <header class="sticky top-0 z-30 px-4 pb-3 border-b border-slate-800" style="background:rgba(11,15,20,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-top:calc(env(safe-area-inset-top) + 12px)">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-extrabold tracking-tight m-0">Meu Corre</h1>
+        <p id="hdrData" class="text-xs text-slate-400 m-0"></p>
+      </div>
+      <button id="btnInstalar" data-a="instalar" class="hidden chip">Instalar app</button>
+    </div>
+  </header>
+
+  <main class="flex-1 px-4 pt-4" style="padding-bottom:calc(110px + env(safe-area-inset-bottom))">
+
+    <!-- ============ RESUMO ============ -->
+    <section id="view-resumo">
+      <div id="dicaIos"></div>
+      <div id="turnosAbertos"></div>
+      <div id="chips" class="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+        <button class="chip" data-a="filtro" data-v="hoje">Hoje</button>
+        <button class="chip" data-a="filtro" data-v="semana">Semana</button>
+        <button class="chip" data-a="filtro" data-v="mes">Mês</button>
+        <button class="chip" data-a="filtro" data-v="total">Total</button>
+      </div>
+      <div id="kpis" class="mt-3"></div>
+      <div id="porPlat" class="mt-4"></div>
+    </section>
+
+    <!-- ============ LANÇAR ============ -->
+    <section id="view-lancar" class="hidden">
+      <form id="form" novalidate class="card" autocomplete="off">
+        <h2 id="formTitulo" class="text-lg font-extrabold m-0 mb-4">Novo lançamento</h2>
+
+        <label class="lbl" for="fData">Data</label>
+        <input id="fData" type="date" class="inp mb-4">
+
+        <div class="grid grid-cols-2 gap-3 mb-4">
+          <div>
+            <label class="lbl" for="fKmI">KM inicial</label>
+            <input id="fKmI" class="inp" type="text" inputmode="decimal" placeholder="Ex.: 45230">
+          </div>
+          <div>
+            <label class="lbl" for="fKmF">KM final</label>
+            <input id="fKmF" class="inp" type="text" inputmode="decimal" placeholder="no fim do turno">
+          </div>
+        </div>
+        <button id="btnUltimoKm" type="button" data-a="ultimoKm" class="hidden w-full text-left text-sm font-semibold text-emerald-400 mb-4 bg-transparent border-0 p-0 cursor-pointer"></button>
+
+        <span class="lbl">Ganhos do dia por plataforma (R$)</span>
+        <div class="grid grid-cols-1 gap-3 mb-4">
+          <div style="position:relative">
+            <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:800;color:#ea1d2c;pointer-events:none">iFood</span>
+            <input id="fGIfood" class="inp" style="padding-left:92px;text-align:right" type="text" inputmode="decimal" placeholder="0,00" aria-label="Ganhos do iFood">
+          </div>
+          <div style="position:relative">
+            <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:800;color:#f5a400;pointer-events:none">99 Food</span>
+            <input id="fG99" class="inp" style="padding-left:92px;text-align:right" type="text" inputmode="decimal" placeholder="0,00" aria-label="Ganhos da 99 Food">
+          </div>
+          <div style="position:relative">
+            <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:800;color:#10b981;pointer-events:none">Moto</span>
+            <input id="fGMoto" class="inp" style="padding-left:92px;text-align:right" type="text" inputmode="decimal" placeholder="0,00" aria-label="Ganhos de corrida de moto">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="lbl" for="fAbast">Abastecimento (R$)</label>
+            <input id="fAbast" class="inp" type="text" inputmode="decimal" placeholder="opcional">
+          </div>
+          <div>
+            <label class="lbl" for="fTaxa">Taxa corrida de moto (R$)</label>
+            <input id="fTaxa" class="inp" type="text" inputmode="decimal" placeholder="opcional">
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 mt-0 mb-4 leading-relaxed">A taxa da moto (para rodar com taxa zero) é descontada do lucro, junto com o combustível.</p>
+
+        <p class="text-xs text-slate-500 mt-0 mb-4 leading-relaxed">
+          O KM vale para o dia todo, não importa a plataforma: rodando iFood e 99 juntos, lance só o <b>KM inicial</b> e o <b>KM final</b> e depois divida os ganhos pelos campos acima. Ao começar o turno, salve só o KM inicial; no fim, toque em <b>Encerrar turno</b> na tela Resumo.
+        </p>
+
+        <div id="totalDia" class="card mb-4" style="background:#0f1a14;border-color:#2b3f2f"></div>
+
+        <p id="formErro" class="text-sm font-semibold text-rose-400 min-h-[1px] m-0 mb-2"></p>
+
+        <button id="btnSalvar" type="submit" class="btn btn-primary">Salvar lançamento</button>
+        <button id="btnCancelar" type="button" data-a="cancelarEdicao" class="hidden btn btn-ghost mt-3">Cancelar edição</button>
+      </form>
+    </section>
+
+    <!-- ============ iFOOD ============ -->
+    <section id="view-ifood" class="hidden">
+      <div id="ifoodConteudo"></div>
+    </section>
+
+    <!-- ============ HISTÓRICO ============ -->
+    <section id="view-historico" class="hidden">
+      <h2 class="text-lg font-extrabold m-0 mb-3">Últimos lançamentos</h2>
+      <div id="histLista"></div>
+
+      <div class="card mt-6">
+        <h3 class="text-base font-extrabold m-0 mb-1">Backup dos dados</h3>
+        <p class="text-xs text-slate-400 mt-0 mb-3 leading-relaxed">Seus dados ficam só neste aparelho. Exporte um backup de vez em quando (e antes de trocar de celular ou limpar o navegador).</p>
+        <button class="btn btn-ghost btn-sm mb-2" data-a="exportar">Exportar backup (.json)</button>
+        <button class="btn btn-ghost btn-sm mb-2" data-a="importar">Importar backup</button>
+        <input id="fileImport" type="file" accept="application/json,.json" class="hidden">
+        <button class="btn btn-danger btn-sm" data-a="apagarTudo">Apagar todos os dados</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-800" style="background:rgba(15,21,28,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding-bottom:env(safe-area-inset-bottom)">
+    <div class="max-w-md mx-auto flex">
+      <button class="nav-btn" data-a="tab" data-v="resumo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="17" rx="1"/></svg>
+        Resumo
+      </button>
+      <button class="nav-btn" data-a="tab" data-v="lancar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        Lançar
+      </button>
+      <button class="nav-btn" data-a="tab" data-v="ifood">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        Repasse iFood
+      </button>
+      <button class="nav-btn" data-a="tab" data-v="historico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        Histórico
+      </button>
+    </div>
+  </nav>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= Constantes e estado ================= */
+const LS_ENT = 'meucorre_lancamentos_v1';
+const LS_REP = 'meucorre_repasses_v1';
+const LS_DICA = 'meucorre_dica_ios_fechada';
+
+const PLATS = {
+  'iFood':           { cor:'#ea1d2c', bg:'rgba(234,29,44,.16)' },
+  '99 Food':         { cor:'#f5a400', bg:'rgba(245,164,0,.16)' },
+  'Corrida de Moto': { cor:'#10b981', bg:'rgba(16,185,129,.16)' }
+};
+const DIAS = ['dom','seg','ter','qua','qui','sex','sáb'];
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+
+const $  = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+
+function lsGet(k){ try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k,v){ try { localStorage.setItem(k,v); return true; } catch { return false; } }
+function loadJSON(k, def){ try { const v = JSON.parse(lsGet(k)); return v == null ? def : v; } catch { return def; } }
+
+let entries   = [];
+let repasses  = {};
+let filtro    = 'hoje';
+let tab       = 'resumo';
+let editingId = null;
+let histLimit = 30;
+let deferredInstall = null;
+
+/* ================= Datas (sempre no fuso local) ================= */
+const pad = n => String(n).padStart(2,'0');
+const toISO = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseISO = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (d,n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate()+n); return x; };
+const weekStart = d => addDays(d, -((d.getDay()+6)%7));      // segunda-feira
+const todayISO = () => toISO(new Date());
+const fDM  = d => `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
+const fDMY = d => `${fDM(d)}/${d.getFullYear()}`;
+
+/* ================= Formatação e parsing ================= */
+const brl = new Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' });
+const nf1 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits:1 });
+const fBRL = v => brl.format(v || 0);
+const fKm  = v => `${nf1.format(v)} km`;
+const num2str = n => (n == null ? '' : String(n).replace('.', ','));
+
+// "" -> null | texto inválido -> NaN | "1.234,56" -> 1234.56 | "45.230" -> 45230
+function parseNum(str){
+  let s = String(str ?? '').trim().replace(/\s/g,'').replace(/^R\$/i,'');
+  if (s === '') return null;
+  if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,'');
+  if (!/^\d+(\.\d+)?$/.test(s)) return NaN;
+  return Number(s);
+}
+
+/* ================= Dados ================= */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+// Cada lançamento = um turno/dia: ganhos por plataforma + KM único + abastecimento + taxa da moto.
+// Aceita também o formato antigo (uma plataforma por lançamento) e converte.
+function sanitize(e){
+  if (!e || typeof e !== 'object') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return null;
+  const n = v => (v == null || v === '' || !isFinite(Number(v)) || Number(v) < 0) ? null : Number(v);
+  const g = {};
+  for (const k of Object.keys(PLATS)) g[k] = 0;
+  if (e.ganhos && typeof e.ganhos === 'object'){
+    for (const k of Object.keys(PLATS)) g[k] = n(e.ganhos[k]) ?? 0;
+  } else if (PLATS[e.plataforma]){
+    g[e.plataforma] = n(e.ganhos) ?? 0;                      // formato antigo
+  } else return null;
+  return {
+    id: typeof e.id === 'string' && e.id ? e.id : uid(),
+    date: e.date,
+    ganhos: g,
+    abastecimento: n(e.abastecimento) ?? 0,
+    taxaMoto: n(e.taxaMoto) ?? 0,
+    kmInicial: n(e.kmInicial),
+    kmFinal: n(e.kmFinal),
+    criadoEm: Number(e.criadoEm) || Date.now()
+  };
+}
+const totalGanhos = e => Object.values(e.ganhos).reduce((s,v) => s + v, 0);
+function sanitizeRepasses(r){
+  const out = {};
+  if (r && typeof r === 'object') for (const k of Object.keys(r)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && r[k]) out[k] = true;
+  return out;
+}
+function persist(){
+  const ok = lsSet(LS_ENT, JSON.stringify(entries)) && lsSet(LS_REP, JSON.stringify(repasses));
+  if (!ok) toast('Não foi possível salvar neste navegador');
+  return ok;
+}
+const ordenados = () => [...entries].sort((a,b) => b.date.localeCompare(a.date) || b.criadoEm - a.criadoEm);
+const isAberto  = e => e.kmInicial != null && e.kmFinal == null;
+const kmRodado  = e => (e.kmInicial != null && e.kmFinal != null && e.kmFinal >= e.kmInicial) ? e.kmFinal - e.kmInicial : 0;
+
+function periodo(f){
+  const now = new Date(), t = toISO(now);
+  if (f === 'hoje')   return [t, t];
+  if (f === 'semana') { const s = weekStart(now); return [toISO(s), toISO(addDays(s,6))]; }
+  if (f === 'mes')    { const p = `${now.getFullYear()}-${pad(now.getMonth()+1)}`; return [`${p}-01`, `${p}-31`]; }
+  return ['0000-00-00', '9999-99-99'];
+}
+function rotuloPeriodo(f){
+  const now = new Date();
+  if (f === 'hoje')   return `Hoje, ${fDM(now)}`;
+  if (f === 'semana') { const s = weekStart(now); return `Semana ${fDM(s)} – ${fDM(addDays(s,6))}`; }
+  if (f === 'mes')    return `${MESES[now.getMonth()]} de ${now.getFullYear()}`;
+  return 'Todo o período';
+}
+function calc(list){
+  let bruto = 0, comb = 0, taxa = 0, km = 0; const dias = new Set();
+  for (const e of list){
+    const t = totalGanhos(e);
+    bruto += t; comb += e.abastecimento || 0; taxa += e.taxaMoto || 0; km += kmRodado(e);
+    if (t > 0) dias.add(e.date);
+  }
+  const liq = bruto - comb - taxa;
+  return { bruto, comb, taxa, liq, km, dias: dias.size, brutoKm: km > 0 ? bruto/km : null, liqKm: km > 0 ? liq/km : null };
+}
+
+/* ================= UI helpers ================= */
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+const dot = c => `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-right:6px"></span>`;
+const kpi = (label, val, sub='') => `<div class="card"><p class="lbl-s">${label}</p><p class="kpi-v">${val}</p>${sub ? `<p style="font-size:11px;color:#64748b;margin:4px 0 0">${sub}</p>` : ''}</div>`;
+
+/* ================= RESUMO ================= */
+function renderResumo(){
+  // dica de instalação (iPhone no Safari, ainda não instalado)
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const standalone = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  $('#dicaIos').innerHTML = (ios && !standalone && !lsGet(LS_DICA)) ? `
+    <div class="card mb-4" style="border-color:#2b3f2f;background:#0f1a14">
+      <p style="margin:0 0 6px;font-weight:800">Instale o app no iPhone</p>
+      <p style="margin:0 0 10px;font-size:13px;color:#a7b6aa;line-height:1.5">No Safari: toque em <b>Compartilhar</b> (quadrado com seta) → <b>Adicionar à Tela de Início</b>. Faça isso <b>antes</b> de lançar dados — o app instalado guarda os dados separados do Safari.</p>
+      <button class="btn btn-ghost btn-sm" data-a="fecharDica">Entendi</button>
+    </div>` : '';
+
+  // turnos abertos
+  const abertos = ordenados().filter(isAberto);
+  $('#turnosAbertos').innerHTML = abertos.length ? abertos.map(e => {
+    const d = parseISO(e.date);
+    return `<div class="card mb-3" style="border-color:#22c55e66">
+      <p style="margin:0 0 2px;font-size:12px;font-weight:800;color:#22c55e">TURNO EM ANDAMENTO</p>
+      <p style="margin:0 0 10px;font-size:14px;color:#cbd5e1">${DIAS[d.getDay()]}, ${fDM(d)} · KM inicial ${nf1.format(e.kmInicial)}</p>
+      <button class="btn btn-primary btn-sm" data-a="encerrar" data-v="${e.id}">Encerrar turno</button>
+    </div>`;
+  }).join('') : '';
+
+  // chips
+  $$('#chips .chip').forEach(b => b.classList.toggle('on', b.dataset.v === filtro));
+
+  // indicadores
+  const [a, b] = periodo(filtro);
+  const list = entries.filter(e => e.date >= a && e.date <= b);
+  const c = calc(list);
+  const corLiq = c.liq >= 0 ? '#34d399' : '#fb7185';
+  $('#kpis').innerHTML = `
+    <div class="card" style="background:linear-gradient(135deg,#12222b,#111821)">
+      <p class="lbl-s">Lucro líquido · ${rotuloPeriodo(filtro)}</p>
+      <p style="margin:0;font-size:38px;font-weight:800;letter-spacing:-.02em;color:${corLiq};font-variant-numeric:tabular-nums">${fBRL(c.liq)}</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#94a3b8">${fBRL(c.bruto)} bruto − ${fBRL(c.comb)} combustível${c.taxa > 0 ? ` − ${fBRL(c.taxa)} taxa moto` : ''}</p>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mt-3">
+      ${kpi('Faturamento bruto', fBRL(c.bruto), `${c.dias} ${c.dias === 1 ? 'dia' : 'dias'} com ganhos`)}
+      ${kpi('Combustível', fBRL(c.comb))}
+      ${kpi('Taxa corrida de moto', fBRL(c.taxa), 'descontada do lucro')}
+      ${kpi('KM rodado', c.km > 0 ? fKm(c.km) : '—', 'turnos encerrados')}
+      ${kpi('Média por dia', c.dias > 0 ? fBRL(c.bruto / c.dias) : '—', 'bruto')}
+      ${kpi('Bruto por KM', c.brutoKm != null ? `${fBRL(c.brutoKm)}/km` : '—')}
+      ${kpi('Líquido por KM', c.liqKm != null ? `${fBRL(c.liqKm)}/km` : '—')}
+    </div>`;
+
+  // por plataforma
+  const linhas = Object.keys(PLATS).map(nome => {
+    const v = list.reduce((s,e) => s + (e.ganhos[nome] || 0), 0);
+    const pct = c.bruto > 0 ? (v / c.bruto) * 100 : 0;
+    return `<div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span style="font-weight:700">${dot(PLATS[nome].cor)}${nome}</span><span style="font-variant-numeric:tabular-nums">${fBRL(v)}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${PLATS[nome].cor}"></div></div>
+    </div>`;
+  }).join('');
+  $('#porPlat').innerHTML = `<div class="card"><p class="lbl-s" style="margin-bottom:12px">Ganhos por plataforma</p>${c.bruto > 0 ? linhas : '<p style="margin:0;font-size:14px;color:#64748b">Nenhum ganho lançado neste período.</p>'}</div>`;
+}
+
+/* ================= iFOOD (repasse semanal) ================= */
+// Ciclo: segunda a domingo. Pagamento: quarta-feira da semana seguinte (segunda + 9 dias).
+function semanasIfood(){
+  const mapa = new Map();
+  for (const e of entries){
+    const v = e.ganhos['iFood'] || 0;
+    if (v <= 0) continue;
+    const ws = toISO(weekStart(parseISO(e.date)));
+    const w = mapa.get(ws) || { total: 0, dias: {} };
+    w.total += v; w.dias[e.date] = (w.dias[e.date] || 0) + v;
+    mapa.set(ws, w);
+  }
+  const cur = toISO(weekStart(new Date()));
+  if (!mapa.has(cur)) mapa.set(cur, { total: 0, dias: {} });
+  return [...mapa.entries()]
+    .sort((x,y) => y[0].localeCompare(x[0]))
+    .map(([ws, w]) => {
+      const start = parseISO(ws), end = addDays(start, 6), pay = addDays(start, 9);
+      const dias = Object.keys(w.dias).sort().map(k => ({ iso: k, valor: w.dias[k] }));
+      return { ws, total: w.total, dias, start, end, pay, endISO: toISO(end), payISO: toISO(pay), paga: !!repasses[ws] };
+    });
+}
+function renderIfood(){
+  const semanas = semanasIfood(), hoje = todayISO();
+  const pendente = semanas.filter(s => !s.paga).reduce((x,s) => x + s.total, 0);
+  const cards = semanas.map(s => {
+    const atual = hoje >= s.ws && hoje <= s.endISO;
+    const fechada = hoje > s.endISO;
+    let chip;
+    if (s.paga)                chip = ['Recebido', '#10b981'];
+    else if (atual)            chip = ['Em apuração', '#f5a400'];
+    else if (hoje >= s.payISO) chip = ['Pagamento previsto · confirme', '#f43f5e'];
+    else                       chip = ['Aguardando pagamento', '#38bdf8'];
+    const quando = s.payISO === hoje ? 'hoje' : fDMY(s.pay);
+    const diasHtml = s.dias.length ? `<div style="margin-top:10px;border-top:1px solid #1d2733;padding-top:8px">${s.dias.map(x => {
+      const dd = parseISO(x.iso);
+      return `<div style="display:flex;justify-content:space-between;font-size:13px;color:#94a3b8;padding:3px 0"><span>${DIAS[dd.getDay()]}, ${fDM(dd)}</span><span style="font-variant-numeric:tabular-nums;color:#cbd5e1">${fBRL(x.valor)}</span></div>`;
+    }).join('')}</div>` : '';
+    const botao = !fechada ? '' : (s.paga
+      ? `<button class="btn btn-ghost btn-sm mt-3" data-a="pagar" data-v="${s.ws}">Desfazer “recebido”</button>`
+      : `<button class="btn btn-primary btn-sm mt-3" data-a="pagar" data-v="${s.ws}">Marcar como recebido</button>`);
+    return `<div class="card mb-3" style="${atual ? 'border-color:#ea1d2c66' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div>
+          <p style="margin:0;font-size:13px;color:#94a3b8;font-weight:600">${atual ? 'Semana atual' : 'Semana'} · seg ${fDM(s.start)} – dom ${fDM(s.end)}</p>
+          <p style="margin:4px 0 0;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums">${fBRL(s.total)}</p>
+        </div>
+        <span class="tag" style="background:${chip[1]}22;color:${chip[1]};text-align:right">${chip[0]}</span>
+      </div>
+      <p style="margin:8px 0 0;font-size:13px;color:#cbd5e1">Pagamento: <b>quarta, ${quando}</b></p>
+      ${diasHtml}
+      ${botao}
+    </div>`;
+  }).join('');
+  $('#ifoodConteudo').innerHTML = `
+    <div class="card mb-4" style="background:linear-gradient(135deg,#2a1217,#111821);border-color:#ea1d2c44">
+      <p class="lbl-s" style="color:#fb7185">PREVISÃO DE REPASSE iFOOD</p>
+      <p style="margin:0;font-size:32px;font-weight:800;font-variant-numeric:tabular-nums">${fBRL(pendente)}</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#d6b4ba;line-height:1.5">A receber (semanas ainda não marcadas como recebidas). O ciclo fecha de segunda a domingo e o pagamento cai na quarta-feira da semana seguinte.</p>
+    </div>${cards}`;
+}
+
+/* ================= HISTÓRICO ================= */
+function renderHistorico(){
+  const lista = ordenados();
+  if (!lista.length){
+    $('#histLista').innerHTML = '<div class="card"><p style="margin:0;font-size:14px;color:#64748b">Nenhum lançamento ainda. Toque em “Lançar” para começar.</p></div>';
+    return;
+  }
+  const fatia = lista.slice(0, histLimit);
+  const cabecalhoDia = (e, i) => {
+    if (i > 0 && fatia[i-1].date === e.date) return '';
+    const doDia = entries.filter(x => x.date === e.date), c = calc(doDia), dd = parseISO(e.date);
+    const cor = c.liq >= 0 ? '#34d399' : '#fb7185';
+    return `<div style="display:flex;justify-content:space-between;align-items:baseline;margin:${i === 0 ? '0' : '18px'} 2px 8px">
+      <span style="font-size:13px;font-weight:800;color:#e5e7eb">${DIAS[dd.getDay()]}, ${fDMY(dd)}</span>
+      <span style="font-size:12px;color:#94a3b8">Total do dia <b style="color:#e5e7eb">${fBRL(c.bruto)}</b> · líquido <b style="color:${cor}">${fBRL(c.liq)}</b>${c.km > 0 ? ` · ${fKm(c.km)}` : ''}</span>
+    </div>`;
+  };
+  $('#histLista').innerHTML = fatia.map((e, i) => {
+    const d = parseISO(e.date), km = kmRodado(e), total = totalGanhos(e);
+    const kmTxt = isAberto(e)
+      ? `<span class="tag" style="background:#f5a40022;color:#f5a400">Turno aberto · KM ${nf1.format(e.kmInicial)}</span>`
+      : (e.kmInicial != null ? `<span style="color:#94a3b8">${nf1.format(e.kmInicial)} → ${nf1.format(e.kmFinal)} · <b style="color:#cbd5e1">${fKm(km)}</b></span>` : '<span style="color:#64748b">sem KM</span>');
+    const porPlataforma = Object.keys(PLATS).filter(k => e.ganhos[k] > 0).map(k =>
+      `<span class="tag" style="background:${PLATS[k].bg};color:${PLATS[k].cor};margin:0 6px 6px 0">${k} ${fBRL(e.ganhos[k])}</span>`).join('');
+    const custos = [
+      e.abastecimento > 0 ? `⛽ ${fBRL(e.abastecimento)}` : '',
+      e.taxaMoto > 0 ? `Taxa moto ${fBRL(e.taxaMoto)}` : ''
+    ].filter(Boolean).join(' · ');
+    return cabecalhoDia(e, i) + `<div class="card mb-3">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+        <div>
+          <p style="margin:0;font-weight:800">Turno</p>
+          <p style="margin:2px 0 0;font-size:13px">${kmTxt}</p>
+        </div>
+        <div style="text-align:right">
+          <p style="margin:0;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums">${fBRL(total)}</p>
+          ${custos ? `<p style="margin:2px 0 0;font-size:12px;color:#fb923c">${custos}</p>` : ''}
+        </div>
+      </div>
+      ${porPlataforma ? `<div style="margin-top:10px">${porPlataforma}</div>` : ''}
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button class="btn btn-ghost btn-sm" data-a="editar" data-v="${e.id}">Editar</button>
+        <button class="btn btn-danger btn-sm" data-a="excluir" data-v="${e.id}">Excluir</button>
+      </div>
+    </div>`;
+  }).join('') + (lista.length > histLimit ? `<button class="btn btn-ghost btn-sm" data-a="maisHist">Ver mais (${lista.length - histLimit} restantes)</button>` : '');
+}
+
+/* ================= FORMULÁRIO ================= */
+function ultimoKm(){
+  for (const e of ordenados()){
+    if (e.kmFinal != null) return e.kmFinal;
+    if (e.kmInicial != null) return e.kmInicial;
+  }
+  return null;
+}
+function atualizarUltimoKm(){
+  const btn = $('#btnUltimoKm'), u = ultimoKm();
+  if (!editingId && u != null){ btn.textContent = `Usar último KM registrado (${nf1.format(u)})`; btn.classList.remove('hidden'); }
+  else btn.classList.add('hidden');
+}
+function atualizarTotalDia(){
+  const v = id => { const x = parseNum($(id).value); return (x == null || Number.isNaN(x)) ? 0 : x; };
+  const date = $('#fData').value || todayISO();
+  const aqui = v('#fGIfood') + v('#fG99') + v('#fGMoto');
+  const custoAqui = v('#fAbast') + v('#fTaxa');
+  const outros = entries.filter(x => x.date === date && x.id !== editingId);
+  const o = calc(outros);
+  const bruto = aqui + o.bruto, custos = custoAqui + o.comb + o.taxa, liq = bruto - custos;
+  const cor = liq >= 0 ? '#34d399' : '#fb7185';
+  const d = parseISO(date);
+  $('#totalDia').innerHTML = `
+    <p class="lbl-s" style="color:#86efac">TOTAL DO DIA · ${DIAS[d.getDay()]}, ${fDM(d)}</p>
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <span style="font-size:13px;color:#94a3b8">Ganhos (iFood + 99 + moto)</span>
+      <b style="font-size:18px;font-variant-numeric:tabular-nums">${fBRL(bruto)}</b>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
+      <span style="font-size:13px;color:#94a3b8">Combustível + taxa da moto</span>
+      <span style="font-size:15px;color:#fb923c;font-variant-numeric:tabular-nums">− ${fBRL(custos)}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;padding-top:8px;border-top:1px solid #1f3a29">
+      <span style="font-size:14px;font-weight:700">Lucro do dia</span>
+      <b style="font-size:24px;color:${cor};font-variant-numeric:tabular-nums">${fBRL(liq)}</b>
+    </div>
+    ${outros.length ? `<p style="margin:8px 0 0;font-size:11px;color:#64748b">Inclui ${outros.length} ${outros.length === 1 ? 'lançamento já salvo' : 'lançamentos já salvos'} neste dia.</p>` : ''}`;
+}
+function resetForm(){
+  editingId = null;
+  $('#fData').value = todayISO();
+  ['#fGIfood','#fG99','#fGMoto','#fAbast','#fTaxa','#fKmI','#fKmF'].forEach(s => { $(s).value = ''; });
+  $('#formTitulo').textContent = 'Novo lançamento';
+  $('#btnSalvar').textContent = 'Salvar lançamento';
+  $('#btnCancelar').classList.add('hidden');
+  $('#formErro').textContent = '';
+  atualizarUltimoKm();
+  atualizarTotalDia();
+}
+function editar(id, focarKmFinal){
+  const e = entries.find(x => x.id === id); if (!e) return;
+  editingId = id;
+  $('#fData').value = e.date;
+  $('#fGIfood').value = e.ganhos['iFood'] ? num2str(e.ganhos['iFood']) : '';
+  $('#fG99').value    = e.ganhos['99 Food'] ? num2str(e.ganhos['99 Food']) : '';
+  $('#fGMoto').value  = e.ganhos['Corrida de Moto'] ? num2str(e.ganhos['Corrida de Moto']) : '';
+  $('#fAbast').value  = e.abastecimento ? num2str(e.abastecimento) : '';
+  $('#fTaxa').value   = e.taxaMoto ? num2str(e.taxaMoto) : '';
+  $('#fKmI').value = num2str(e.kmInicial);
+  $('#fKmF').value = num2str(e.kmFinal);
+  $('#formTitulo').textContent = focarKmFinal ? 'Encerrar turno' : 'Editar lançamento';
+  $('#btnSalvar').textContent = focarKmFinal ? 'Encerrar e salvar' : 'Salvar alterações';
+  $('#btnCancelar').classList.remove('hidden');
+  $('#formErro').textContent = '';
+  atualizarUltimoKm();
+  atualizarTotalDia();
+  setTab('lancar');
+  if (focarKmFinal) setTimeout(() => $('#fKmF').focus(), 120);
+}
+function salvar(){
+  const erro = m => { $('#formErro').textContent = m; };
+  const date = $('#fData').value;
+  if (!date) return erro('Informe a data.');
+  const gI = parseNum($('#fGIfood').value), g9 = parseNum($('#fG99').value), gM = parseNum($('#fGMoto').value);
+  const abast = parseNum($('#fAbast').value), taxa = parseNum($('#fTaxa').value);
+  const kmI = parseNum($('#fKmI').value), kmF = parseNum($('#fKmF').value);
+  if ([gI, g9, gM, abast, taxa, kmI, kmF].some(v => Number.isNaN(v))) return erro('Há um número inválido. Use só dígitos, vírgula ou ponto.');
+  if (kmF != null && kmI == null) return erro('Informe o KM inicial para poder lançar o KM final.');
+  if (kmI != null && kmF != null && kmF < kmI) return erro('O KM final não pode ser menor que o KM inicial.');
+  if ([gI, g9, gM, abast, taxa, kmI].every(v => v == null)) return erro('Preencha pelo menos um ganho, abastecimento, taxa ou o KM inicial.');
+
+  const anterior = editingId ? entries.find(x => x.id === editingId) : null;
+  const novo = {
+    id: anterior ? anterior.id : uid(),
+    date,
+    ganhos: { 'iFood': gI ?? 0, '99 Food': g9 ?? 0, 'Corrida de Moto': gM ?? 0 },
+    abastecimento: abast ?? 0, taxaMoto: taxa ?? 0,
+    kmInicial: kmI, kmFinal: kmF,
+    criadoEm: anterior ? anterior.criadoEm : Date.now()
+  };
+  if (anterior) entries = entries.map(x => x.id === novo.id ? novo : x); else entries.push(novo);
+  if (!persist()) return;
+  toast(anterior ? 'Alterações salvas' : 'Lançamento salvo');
+  resetForm();
+  setTab('resumo');
+}
+
+/* ================= Backup ================= */
+async function exportar(){
+  const dados = { app:'meu-corre', versao:2, exportadoEm:new Date().toISOString(), lancamentos:entries, repasses };
+  const json = JSON.stringify(dados, null, 2);
+  const nome = `meu-corre-backup-${todayISO()}.json`;
+  try {
+    const file = new File([json], nome, { type:'application/json' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })){
+      await navigator.share({ files:[file], title:'Backup Meu Corre' });
+      return;
+    }
+  } catch (err) { if (err && err.name === 'AbortError') return; }
+  const url = URL.createObjectURL(new Blob([json], { type:'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  toast('Backup exportado');
+}
+function importar(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(reader.result);
+      if (!d || !Array.isArray(d.lancamentos)) throw new Error('formato');
+      const novos = d.lancamentos.map(sanitize).filter(Boolean);
+      if (!confirm(`Importar ${novos.length} lançamentos? Isso SUBSTITUI os dados atuais deste aparelho.`)) return;
+      entries = novos; repasses = sanitizeRepasses(d.repasses);
+      if (persist()){ resetForm(); renderAll(); toast('Backup importado'); }
+    } catch { alert('Não foi possível ler esse arquivo de backup.'); }
+  };
+  reader.readAsText(file);
+}
+
+/* ================= Navegação e render ================= */
+function setTab(t){
+  tab = t;
+  ['resumo','lancar','ifood','historico'].forEach(v => $('#view-' + v).classList.toggle('hidden', v !== t));
+  $$('.nav-btn').forEach(b => b.classList.toggle('on', b.dataset.v === t));
+  if (t === 'lancar'){ if (!editingId) atualizarUltimoKm(); atualizarTotalDia(); }
+  renderAll();
+  window.scrollTo(0, 0);
+}
+function renderAll(){
+  $('#hdrData').textContent = new Date().toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long' });
+  if (tab === 'resumo') renderResumo();
+  if (tab === 'ifood') renderIfood();
+  if (tab === 'historico') renderHistorico();
+}
+
+/* ================= Eventos ================= */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-a]'); if (!el) return;
+  const a = el.dataset.a, v = el.dataset.v;
+  switch (a){
+    case 'tab':       if (v === 'lancar' && tab !== 'lancar' && editingId) resetForm(); setTab(v); break;
+    case 'filtro':    filtro = v; renderResumo(); break;
+    case 'ultimoKm':  { const u = ultimoKm(); if (u != null) $('#fKmI').value = num2str(u); break; }
+    case 'encerrar':  editar(v, true); break;
+    case 'editar':    editar(v, false); break;
+    case 'cancelarEdicao': resetForm(); setTab('historico'); break;
+    case 'excluir':   if (confirm('Excluir este lançamento?')){ entries = entries.filter(e => e.id !== v); persist(); renderAll(); toast('Lançamento excluído'); } break;
+    case 'pagar':     if (repasses[v]) delete repasses[v]; else repasses[v] = true; persist(); renderIfood(); break;
+    case 'maisHist':  histLimit += 30; renderHistorico(); break;
+    case 'exportar':  exportar(); break;
+    case 'importar':  $('#fileImport').click(); break;
+    case 'apagarTudo':
+      if (confirm('Apagar TODOS os lançamentos e repasses deste aparelho? Exporte um backup antes se quiser guardar.') && confirm('Tem certeza? Essa ação não pode ser desfeita.')){
+        entries = []; repasses = {}; persist(); resetForm(); renderAll(); toast('Dados apagados');
+      } break;
+    case 'fecharDica': lsSet(LS_DICA, '1'); renderResumo(); break;
+    case 'instalar':
+      if (deferredInstall){ deferredInstall.prompt(); deferredInstall = null; $('#btnInstalar').classList.add('hidden'); } break;
+  }
+});
+$('#form').addEventListener('input', atualizarTotalDia);
+$('#fData').addEventListener('change', atualizarTotalDia);
+$('#form').addEventListener('submit', ev => { ev.preventDefault(); salvar(); });
+$('#fileImport').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) importar(f); ev.target.value = ''; });
+window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); deferredInstall = ev; $('#btnInstalar').classList.remove('hidden'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderAll(); });
+
+/* ================= Início ================= */
+entries  = (Array.isArray(loadJSON(LS_ENT, [])) ? loadJSON(LS_ENT, []) : []).map(sanitize).filter(Boolean);
+repasses = sanitizeRepasses(loadJSON(LS_REP, {}));
+resetForm();
+setTab('resumo');
+
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+})();
+</script>
+</body>
+</html>
